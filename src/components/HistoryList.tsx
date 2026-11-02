@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { DeerRecord } from '@/types';
-import { Trash2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Trash2, ChevronDown, ChevronUp, History } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,7 +88,7 @@ export function HistoryList({ records, onDelete }: HistoryListProps) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">📜 历史记录</CardTitle>
+          <CardTitle className="text-xl flex items-center gap-2"><History size={19}/>时光足迹</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8 text-muted-foreground">
@@ -103,7 +103,7 @@ export function HistoryList({ records, onDelete }: HistoryListProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">📜 历史记录</CardTitle>
+          <CardTitle className="text-xl flex items-center gap-2"><History size={19}/>时光足迹</CardTitle>
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-[400px]">
@@ -116,6 +116,7 @@ export function HistoryList({ records, onDelete }: HistoryListProps) {
               return (
                 <div key={date} className="border rounded-lg overflow-hidden">
                   <button
+                    aria-expanded={isExpanded}
                     onClick={() => toggleDate(date)}
                     className="w-full flex items-center justify-between p-3 bg-muted/50 hover:bg-muted transition-colors"
                   >
@@ -169,6 +170,7 @@ export function HistoryList({ records, onDelete }: HistoryListProps) {
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button
+                                aria-label="删除这条记录"
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-destructive hover:text-destructive"
@@ -207,3 +209,4 @@ export function HistoryList({ records, onDelete }: HistoryListProps) {
     </Card>
   );
 }
+

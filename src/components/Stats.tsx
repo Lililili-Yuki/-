@@ -108,37 +108,37 @@ export function Stats({ records }: StatsProps) {
       value: stats.totalCount,
       unit: '次',
       icon: Trophy,
-      color: 'text-yellow-500',
-      bgColor: 'bg-yellow-500/10',
+      color: 'text-[#8a714b]',
+      bgColor: 'bg-[#f0eadc]',
     },
     {
       title: '总时长',
       value: formatDuration(stats.totalDuration),
       unit: '',
       icon: Clock,
-      color: 'text-blue-500',
-      bgColor: 'bg-blue-500/10',
+      color: 'text-[#52725e]',
+      bgColor: 'bg-[#e7eee3]',
     },
     {
       title: '活跃天数',
       value: stats.daysWithRecords,
       unit: '天',
       icon: Calendar,
-      color: 'text-green-500',
-      bgColor: 'bg-green-500/10',
+      color: 'text-[#748059]',
+      bgColor: 'bg-[#edf0e3]',
     },
     {
       title: '当前连续',
       value: stats.currentStreak,
       unit: '天',
       icon: TrendingUp,
-      color: 'text-purple-500',
-      bgColor: 'bg-purple-500/10',
+      color: 'text-[#986e55]',
+      bgColor: 'bg-[#f1e8df]',
     },
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="stats-overview space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {statCards.map((card) => (
           <Card key={card.title}>

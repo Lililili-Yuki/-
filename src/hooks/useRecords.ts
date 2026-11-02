@@ -1,118 +1,64 @@
-import { useState, useEffect, useCallback } from 'react';
-import type { DeerRecord, DayData, MonthlyStats } from '@/types';
-
-const STORAGE_KEY = 'deer-records';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { DeerRecord } from '@/types';
+import { JOURNAL_KEY, loadJournal, mergeJournal, validateJournal } from '@/lib/journal';
+import type { Journal } from '@/lib/journal';
 
 export function useRecords() {
-  const [records, setRecords] = useState<DeerRecord[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [state, setState] = useState(() => {
+    try { return { journal: loadJournal(localStorage), error: '' }; }
+    catch { return { journal: { records: [], checkins: [] } as Journal,
+      error: '无法读取本机数据，原内容已保留。请先保留站点数据，恢复存储访问后刷新重试。' }; }
+  });
+  const current = useRef(state);
+  const commit = useCallback(async (change: (previous: Journal) => Journal) => {
+    const write = () => {
+      if (current.current.error) throw new Error(current.current.error);
+      // Read the owning snapshot before each write, including changes from another tab.
+      const previous = loadJournal(localStorage);
+      const journal = validateJournal(change(previous));
+      localStorage.setItem(JOURNAL_KEY, JSON.stringify(journal));
+      const next = { journal, error: '' };
+      current.current = next;
+      setState(next);
+      return { previous, journal };
+    };
+    // All new-version tabs share this lock, so imports and timer saves cannot overwrite each other.
+    return navigator.locks ? navigator.locks.request(JOURNAL_KEY, write) : write();
+  }, []);
 
-  // Load records from localStorage on mount
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
+    const refresh = (event: StorageEvent) => {
+      if (event.key !== JOURNAL_KEY && event.key !== null) return;
       try {
-        const parsed = JSON.parse(stored);
-        setRecords(parsed);
-      } catch (e) {
-        console.error('Failed to parse records:', e);
+        const next = { journal: loadJournal(localStorage), error: '' };
+        current.current = next;
+        setState(next);
+      } catch {
+        const next = { ...current.current, error: '另一个页面的数据无法读取，请刷新后重试；当前显示上次读取的数据。' };
+        current.current = next;
+        setState(next);
       }
-    }
-    setIsLoaded(true);
-  }, []);
-
-  // Save records to localStorage whenever they change
-  useEffect(() => {
-    if (isLoaded) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-    }
-  }, [records, isLoaded]);
-
-  const addRecord = useCallback((record: Omit<DeerRecord, 'id'>) => {
-    const newRecord: DeerRecord = {
-      ...record,
-      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     };
-    const next = [...records, newRecord];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    setRecords(next);
-    return newRecord;
-  }, [records]);
-
-  const updateRecord = useCallback((id: string, updates: Partial<DeerRecord>) => {
-    setRecords((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, ...updates } : r))
-    );
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
   }, []);
 
-  const deleteRecord = useCallback((id: string) => {
-    setRecords((prev) => prev.filter((r) => r.id !== id));
-  }, []);
+  const addRecord = useCallback(async (record: Omit<DeerRecord, 'id'>) => {
+    const entry = { ...record, id: crypto.randomUUID() };
+    await commit(previous => ({ ...previous, records: [...previous.records, entry] }));
+    return entry;
+  }, [commit]);
+  const deleteRecord = useCallback(async (id: string) => {
+    await commit(previous => ({ ...previous, records: previous.records.filter(r => r.id !== id) }));
+  }, [commit]);
+  const checkIn = useCallback(async (today: string) => {
+    await commit(previous => ({ ...previous, checkins: [...new Set([...previous.checkins, today])] }));
+  }, [commit]);
+  const importJournal = useCallback(async (incoming: Journal) => {
+    const { previous, journal } = await commit(previous => mergeJournal(previous, incoming));
+    return { records: journal.records.length - previous.records.length, checkins: journal.checkins.length - previous.checkins.length };
+  }, [commit]);
 
-  const getRecordsByDate = useCallback(
-    (date: string): DeerRecord[] => {
-      return records.filter((r) => r.date === date);
-    },
-    [records]
-  );
-
-  const getDayData = useCallback(
-    (date: string): DayData => {
-      const dayRecords = records.filter((r) => r.date === date);
-      return {
-        date,
-        records: dayRecords,
-        totalDuration: dayRecords.reduce((sum, r) => sum + r.duration, 0),
-      };
-    },
-    [records]
-  );
-
-  const getMonthlyStats = useCallback(
-    (year: number, month: number): MonthlyStats => {
-      const monthStr = `${year}-${String(month).padStart(2, '0')}`;
-      const monthRecords = records.filter((r) => r.date.startsWith(monthStr));
-      
-      const totalCount = monthRecords.length;
-      const totalDuration = monthRecords.reduce((sum, r) => sum + r.duration, 0);
-      
-      // Get unique days in the month with records
-      const daysWithRecords = new Set(monthRecords.map((r) => r.date)).size;
-      
-      return {
-        month: monthStr,
-        totalCount,
-        totalDuration,
-        averageDuration: totalCount > 0 ? totalDuration / totalCount : 0,
-        dailyAverage: daysWithRecords > 0 ? totalCount / daysWithRecords : 0,
-      };
-    },
-    [records]
-  );
-
-  const getAllTimeStats = useCallback(() => {
-    const totalCount = records.length;
-    const totalDuration = records.reduce((sum, r) => sum + r.duration, 0);
-    const daysWithRecords = new Set(records.map((r) => r.date)).size;
-    
-    return {
-      totalCount,
-      totalDuration,
-      averageDuration: totalCount > 0 ? totalDuration / totalCount : 0,
-      daysWithRecords,
-    };
-  }, [records]);
-
-  return {
-    records,
-    isLoaded,
-    addRecord,
-    updateRecord,
-    deleteRecord,
-    getRecordsByDate,
-    getDayData,
-    getMonthlyStats,
-    getAllTimeStats,
-  };
+  return { records: state.journal.records, checkins: state.journal.checkins,
+    journal: state.journal, storageError: state.error, addRecord, deleteRecord, checkIn, importJournal };
 }
-

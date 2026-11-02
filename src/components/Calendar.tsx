@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
 import type { DeerRecord } from '@/types';
 import {
   Dialog,
@@ -93,18 +93,18 @@ export function Calendar({ records }: CalendarProps) {
   return (
     <Card className="w-full">
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-xl">📅 日历记录</CardTitle>
+        <CardTitle className="text-xl flex items-center gap-2"><CalendarDays size={19}/>日历记录</CardTitle>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={goToToday}>
             今天
           </Button>
-          <Button variant="outline" size="icon" onClick={goToPreviousMonth}>
+          <Button aria-label="上个月" variant="outline" size="icon" onClick={goToPreviousMonth}>
             <ChevronLeft className="w-4 h-4" />
           </Button>
           <span className="text-lg font-medium min-w-[120px] text-center">
             {year}年{month + 1}月
           </span>
-          <Button variant="outline" size="icon" onClick={goToNextMonth}>
+          <Button aria-label="下个月" variant="outline" size="icon" onClick={goToNextMonth}>
             <ChevronRight className="w-4 h-4" />
           </Button>
         </div>
@@ -263,3 +263,4 @@ export function Calendar({ records }: CalendarProps) {
     </Card>
   );
 }
+

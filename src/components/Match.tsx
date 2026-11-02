@@ -3,13 +3,14 @@ import { Button } from '@/components/ui/button';
 
 type State = {status: string; name: string; started?: number; elapsed: number; score: number | null; reason?: string; opponent?: {name: string; score: number | null}};
 const base = (import.meta.env.VITE_MATCH_API_URL ?? (import.meta.env.PROD ? 'https://lu-match-service.spunkykoi259.chatgpt.site' : '')).replace(/\/$/, '');
-export function Match({onRecord}: {onRecord: (duration: number, startedAt?: string) => void}) {
+export function Match({onRecord}: {onRecord: (duration: number, startedAt?: string) => Promise<void>}) {
   const available = import.meta.env.DEV || Boolean(base);
   const [token, setToken] = useState(() => sessionStorage.getItem('deer-match') || '');
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const recorded = useRef('');
+  const saving = useRef('');
   async function request(path: string, method = 'GET', auth = token) {
     const response = await fetch(base + '/api/match' + path, {method, headers: {Authorization: 'Bearer ' + auth}, signal: AbortSignal.timeout(8000)});
     const data = await response.json().catch(() => ({}));
@@ -31,9 +32,12 @@ export function Match({onRecord}: {onRecord: (duration: number, startedAt?: stri
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, available]);
   useEffect(() => {
-    if (state?.score != null && state.score > 0 && token && recorded.current !== token && localStorage.getItem('deer-match-saved-' + token) !== '1') {
-      try { onRecord(state.score, state.started ? new Date(state.started).toISOString() : undefined); } catch { return; }
-      recorded.current = token; localStorage.setItem('deer-match-saved-' + token, '1');
+    if (state?.score != null && state.score > 0 && token && recorded.current !== token && saving.current !== token && localStorage.getItem('deer-match-saved-' + token) !== '1') {
+      saving.current = token;
+      void onRecord(state.score, state.started ? new Date(state.started).toISOString() : undefined)
+        .then(() => { recorded.current = token; localStorage.setItem('deer-match-saved-' + token, '1'); })
+        .catch(() => { /* Leave the match unsaved so a later render can retry. */ })
+        .finally(() => { if (saving.current === token) saving.current = ''; });
     }
   }, [state, token, onRecord]);
   async function action(path: string) {

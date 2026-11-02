@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Play, Pause, Square, RotateCcw } from 'lucide-react';
+import { Play, Pause, Square, RotateCcw, Clock3 } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface TimerProps {
-  onRecord: (duration: number, startedAt?: string) => void;
+  onRecord: (duration: number, startedAt?: string) => Promise<void>;
 }
 
 export function Timer({ onRecord }: TimerProps) {
@@ -14,6 +15,9 @@ export function Timer({ onRecord }: TimerProps) {
   const [startTime, setStartTime] = useState<number | null>(saved?.startTime || null);
   const [elapsed, setElapsed] = useState<number>(saved?.elapsed || 0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const savingRef = useRef(false);
+  const storageWarning = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (isRunning && startTime) {
@@ -34,7 +38,13 @@ export function Timer({ onRecord }: TimerProps) {
   }, [isRunning, startTime]);
 
   useEffect(() => {
-    localStorage.setItem('deer-timer', JSON.stringify({ running: isRunning, startTime, elapsed, startedAt }));
+    try {
+      localStorage.setItem('deer-timer', JSON.stringify({ running: isRunning, startTime, elapsed, startedAt }));
+      storageWarning.current = false;
+    } catch {
+      if (!storageWarning.current) toast.warning('计时状态暂时无法保存，请不要刷新页面，检查本机存储后重试');
+      storageWarning.current = true;
+    }
   }, [isRunning, startTime, elapsed, startedAt]);
 
   const handleStart = () => {
@@ -48,13 +58,16 @@ export function Timer({ onRecord }: TimerProps) {
     setIsRunning(false);
   };
 
-  const handleStop = () => {
+  const handleStop = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setIsSaving(true);
     const duration = isRunning && startTime ? Math.floor((Date.now() - startTime) / 1000) : elapsed;
-    try { if (duration > 0) onRecord(duration, startedAt || undefined); } catch { return; }
-    setStartedAt(null);
-    setIsRunning(false);
-    setStartTime(null);
-    setElapsed(0);
+    try {
+      if (duration > 0) await onRecord(duration, startedAt || undefined);
+      setStartedAt(null); setIsRunning(false); setStartTime(null); setElapsed(0);
+    } catch { /* Keep the timer available for retry after a failed write. */ }
+    finally { savingRef.current = false; setIsSaving(false); }
   };
 
   const handleReset = () => {
@@ -79,11 +92,12 @@ export function Timer({ onRecord }: TimerProps) {
   return (
     <Card className="w-full forest-timer">
       <CardHeader>
-        <CardTitle className="text-center text-lg">留一段时间给自己</CardTitle>
+        <div className="timer-heading"><span className="eyebrow"><Clock3 size={14}/> TIME FOR YOURSELF</span><span className={`timer-status ${isRunning ? 'is-running' : ''}`}><i/>{isRunning ? '正在记录' : elapsed > 0 ? '暂停一下' : '等待开始'}</span></div>
+        <CardTitle className="text-lg">留一段时间给自己</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="text-center">
-          <div className="text-6xl font-mono font-bold text-primary tracking-wider">
+          <div className="timer-digits text-6xl font-mono text-primary" aria-label="当前计时时长" role="timer">
             {formatTime(elapsed)}
           </div>
           <p className="text-muted-foreground mt-2">
@@ -96,6 +110,7 @@ export function Timer({ onRecord }: TimerProps) {
             <Button
               size="lg"
               onClick={handleStart}
+              disabled={isSaving}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               <Play className="w-5 h-5 mr-2" />
@@ -106,6 +121,7 @@ export function Timer({ onRecord }: TimerProps) {
               size="lg"
               variant="outline"
               onClick={handlePause}
+              disabled={isSaving}
               className="border-primary/30 text-primary hover:bg-muted"
             >
               <Pause className="w-5 h-5 mr-2" />
@@ -117,23 +133,15 @@ export function Timer({ onRecord }: TimerProps) {
             size="lg"
             variant="outline"
             onClick={handleStop}
-            disabled={elapsed === 0}
+            disabled={elapsed === 0 || isSaving}
             className="border-primary/30 text-primary hover:bg-muted"
           >
             <Square className="w-5 h-5 mr-2" />
             结束并记录
           </Button>
 
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={handleReset}
-            disabled={elapsed === 0}
-          >
-            <RotateCcw className="w-5 h-5 mr-2" />
-            重置
-          </Button>
         </div>
+        <div className="timer-bottom"><span>每次记录，都让小鹿长大一点</span><Button size="sm" variant="ghost" onClick={handleReset} disabled={elapsed === 0 || isSaving}><RotateCcw className="w-3.5 h-3.5"/>重置</Button></div>
       </CardContent>
     </Card>
   );

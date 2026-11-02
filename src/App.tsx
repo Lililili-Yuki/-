@@ -1,179 +1,81 @@
+import { useState } from 'react';
+import { ArrowUpRight, BarChart3, CalendarDays, History, Leaf, Timer as TimerIcon, Trophy, Users } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
 import { ForestDeer } from '@/components/ForestDeer';
 import { RecordRanking } from '@/components/RecordRanking';
-import { slogans } from '@/lib/slogans';
 import { CheckIn } from '@/components/CheckIn';
 import { Match } from '@/components/Match';
-import { localDay } from '@/lib/date';
-import { useState } from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Toaster, toast } from 'sonner';
 import { Timer } from '@/components/Timer';
 import { Calendar } from '@/components/Calendar';
 import { Stats } from '@/components/Stats';
 import { HistoryList } from '@/components/HistoryList';
+import { WeeklyReport } from '@/components/WeeklyReport';
+import { DeerGrowth } from '@/components/DeerGrowth';
+import { BackupDialog } from '@/components/BackupDialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useRecords } from '@/hooks/useRecords';
-import { Timer as TimerIcon, BarChart3, CalendarDays, History, Users, Leaf, Trophy } from 'lucide-react';
+import { useToday } from '@/hooks/useToday';
+import { localDay } from '@/lib/date';
+import { deerGrowth, friendlyDuration, weeklyReport } from '@/lib/insights';
+import { slogans } from '@/lib/slogans';
+
+const navigation = [
+  { id: 'timer', name: '此刻', icon: TimerIcon }, { id: 'stats', name: '周报', icon: BarChart3 },
+  { id: 'calendar', name: '日历', icon: CalendarDays }, { id: 'history', name: '足迹', icon: History },
+  { id: 'ranking', name: '排名', icon: Trophy }, { id: 'match', name: '鹿友', icon: Users },
+];
 
 function App() {
-  const {
-    records,
-    isLoaded,
-    addRecord,
-    deleteRecord,
-  } = useRecords();
-
+  const { records, checkins, journal, storageError, addRecord, deleteRecord, checkIn, importJournal } = useRecords();
   const [activeTab, setActiveTab] = useState('timer');
   const [slogan] = useState(() => slogans[Math.floor(Math.random() * slogans.length)]);
+  const today = useToday();
+  const growth = deerGrowth(records, checkins);
+  const week = weeklyReport(records, today);
 
-  const handleRecord = (duration: number, startedAt?: string) => {
+  async function handleRecord(duration: number, startedAt?: string) {
     const now = new Date();
-    const dateStr = localDay(now);
-    
     try {
-    const record = addRecord({
-      date: dateStr,
-      startTime: startedAt || new Date(now.getTime() - duration * 1000).toISOString(),
-      endTime: now.toISOString(),
-      duration,
-    });
-
-    if (record) {
-      toast.success('记录已保存！', {
-        description: `时长: ${formatDurationForToast(duration)}`,
-      });
-    }
+      await addRecord({ date: localDay(now), startTime: startedAt || new Date(now.getTime() - duration * 1000).toISOString(),
+        endTime: now.toISOString(), duration });
+      toast.success('又一段时光，已好好收下', { description: `${friendlyDuration(duration)} · 小鹿成长已更新` });
     } catch { toast.error('记录保存失败，请检查存储空间后重试'); throw new Error('记录保存失败'); }
-  };
-
-  const formatDurationForToast = (seconds: number): string => {
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    
-    if (hrs > 0) {
-      return `${hrs}小时 ${mins}分钟 ${secs}秒`;
-    } else if (mins > 0) {
-      return `${mins}分钟 ${secs}秒`;
-    }
-    return `${secs}秒`;
-  };
-
-  const handleDelete = (id: string) => {
-    deleteRecord(id);
-    toast.success('记录已删除');
-  };
-
-  if (!isLoaded) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary" />
-      </div>
-    );
   }
 
-  return (
-    <div className="forest-app min-h-screen">
-      <Toaster position="top-center" richColors />
-      
-      {/* Header */}
-      <header className="forest-header">
-        <div className="max-w-4xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-2xl">
-                🦌
-              </div>
-              <div>
-                <h1 className="text-xl font-bold">鹿间 · 记录</h1>
-                <p className="text-xs text-muted-foreground">DEER DAYS · 每一刻，都值得记录</p>
-              </div>
-            </div>
-            <div className="text-sm text-muted-foreground">
-              已记录 <span className="font-medium text-foreground">{records.length}</span> 次
-            </div>
-          </div>
-        </div>
-      </header>
+  async function handleDelete(id: string) {
+    try { await deleteRecord(id); toast.success('记录已删除，周报与成长已更新'); }
+    catch { toast.error('删除未保存，请检查存储空间后重试'); }
+  }
 
-      {/* Main Content */}
-      <main className="max-w-4xl mx-auto px-4 py-6">
-        <section className="forest-welcome">
-          <div><span className="forest-eyebrow"><Leaf size={14}/> YOUR LITTLE FOREST</span><h2>{slogan[0]}<br/>{slogan[1]}</h2><p>把片刻留在这里，让每一天都有迹可循。</p><span className="forest-date">{new Date().toLocaleDateString('zh-CN', {month:'long',day:'numeric',weekday:'long'})}</span></div>
-          <ForestDeer />
-        </section>
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid grid-cols-6 w-full">
-            <TabsTrigger value="timer" className="flex items-center gap-2">
-              <TimerIcon className="w-4 h-4" />
-              <span className="nav-label">计时</span>
-            </TabsTrigger>
-            <TabsTrigger value="calendar" className="flex items-center gap-2">
-              <CalendarDays className="w-4 h-4" />
-              <span className="nav-label">日历</span>
-            </TabsTrigger>
-            <TabsTrigger value="stats" className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4" />
-              <span className="nav-label">统计</span>
-            </TabsTrigger>
-            <TabsTrigger value="history" className="flex items-center gap-2">
-              <History className="w-4 h-4" />
-              <span className="nav-label">历史</span>
-            </TabsTrigger>
-            <TabsTrigger value="ranking" className="flex items-center gap-2"><Trophy className="w-4 h-4" /><span className="nav-label">排名</span></TabsTrigger>
-            <TabsTrigger value="match" className="flex items-center gap-2"><Users className="w-4 h-4" /><span className="nav-label">匹配</span></TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="timer" forceMount hidden={activeTab !== 'timer'} className="space-y-6">
-            <div className="forest-workspace"><Timer onRecord={handleRecord} /><CheckIn /></div>
-            
-            {/* Quick Stats */}
-            <div className="grid grid-cols-3 gap-4">
-              <div className="bg-card border rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-primary">
-                  {records.length}
-                </div>
-                <div className="text-xs text-muted-foreground">记录次数</div>
-              </div>
-              <div className="bg-card border rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-primary">
-                  {Math.floor(records.reduce((sum, r) => sum + r.duration, 0) / 3600)}
-                </div>
-                <div className="text-xs text-muted-foreground">累计小时</div>
-              </div>
-              <div className="bg-card border rounded-lg p-4 text-center">
-                <div className="text-2xl font-bold text-primary">
-                  {new Set(records.map((r) => r.date)).size}
-                </div>
-                <div className="text-xs text-muted-foreground">活跃天数</div>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="match" forceMount hidden={activeTab !== 'match'}><Match onRecord={handleRecord} /></TabsContent>
-          <TabsContent value="calendar">
-            <Calendar records={records} />
-          </TabsContent>
-
-          <TabsContent value="stats">
-            <Stats records={records} />
-          </TabsContent>
-
-          <TabsContent value="ranking"><RecordRanking records={records} /></TabsContent>
-          <TabsContent value="history">
-            <HistoryList records={records} onDelete={handleDelete} />
-          </TabsContent>
-        </Tabs>
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t mt-12 py-6">
-        <div className="max-w-4xl mx-auto px-4 text-center text-sm text-muted-foreground">
-          <p>一鹿相伴，慢慢记录。 · 数据保存在当前浏览器</p>
-        </div>
-      </footer>
-    </div>
-  );
+  return <div className="forest-app">
+    <Toaster position="top-center" richColors/>
+    <a className="skip-link" href="#main-content">跳到主要内容</a>
+    <header className="forest-header"><div className="page-shell header-inner">
+      <a href="#" className="brand" aria-label="鹿间记录首页" onClick={event => { event.preventDefault(); setActiveTab('timer'); }}><span className="brand-mark"><Leaf size={24} strokeWidth={1.5}/></span><span><strong>鹿间<span>DEER DAYS</span></strong><small>给时间，一处栖息地</small></span></a>
+      <BackupDialog journal={journal} onImport={importJournal} disabled={!!storageError}/>
+    </div></header>
+    <main id="main-content" className="page-shell">
+      {storageError && <p role="alert" className="storage-error">{storageError}</p>}
+      <section className="forest-welcome">
+        <div className="welcome-copy"><span className="forest-eyebrow"><span/> A LITTLE TIME, A LITTLE GROWTH</span><h1>{slogan[0]}<br/><em>{slogan[1]}</em></h1><p>把片刻留在这里，让每一天都有迹可循。</p><span className="forest-date">{new Date(today + 'T12:00:00').toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</span></div>
+        <div className={`welcome-art ${growth.stage === 3 ? 'is-night' : ''}`}><span className="art-orbit"/><ForestDeer stage={growth.stage}/><span className="art-label"><Leaf size={12}/> 与你相伴的第 {new Set([...records.map(r => r.date), ...checkins]).size} 天</span></div>
+      </section>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="forest-tabs">
+        <TabsList aria-label="主要功能" className="forest-nav">{navigation.map(item => <TabsTrigger key={item.id} value={item.id}><item.icon size={16} strokeWidth={1.7}/><span>{item.name}</span></TabsTrigger>)}</TabsList>
+        <TabsContent value="timer" forceMount hidden={activeTab !== 'timer'} className="home-content">
+          <div className="section-intro"><div><span className="eyebrow">01 / SLOW DOWN</span><h2>此刻，只管好好相处</h2></div><span>跟随自己的节奏就好</span></div>
+          <div className="forest-workspace"><Timer onRecord={handleRecord}/><CheckIn days={checkins} today={today} onCheckIn={checkIn}/></div>
+          <div className="home-bottom"><DeerGrowth records={records} checkins={checkins}/><section className="week-preview"><span className="eyebrow">YOUR WEEK, SO FAR</span><h2>这一周的小确幸</h2><p className="preview-duration">{friendlyDuration(week.total)}</p><p className="preview-copy">{week.count ? `${week.count} 次停留，${week.activeDays} 天相伴。` : '还没有记录，随时都可以开始。'}<br/>每一点积累，都有自己的意义。</p><div className="preview-spark" aria-hidden="true">{week.days.map(day => <span key={day.date} style={{ height: `${Math.max(6, day.duration / Math.max(1, ...week.days.map(d => d.duration)) * 62)}px` }}/>)}</div><button onClick={() => setActiveTab('stats')} className="preview-link">打开我的周报<ArrowUpRight size={17}/></button></section></div>
+        </TabsContent>
+        <TabsContent value="stats" className="tab-page"><WeeklyReport records={records} today={today}/><div className="section-intro"><div><span className="eyebrow">THE BIGGER PICTURE</span><h2>走过的每一步，都算数</h2></div></div><Stats records={records}/></TabsContent>
+        <TabsContent value="calendar" className="tab-page"><Calendar records={records}/></TabsContent>
+        <TabsContent value="history" className="tab-page"><HistoryList records={records} onDelete={handleDelete}/></TabsContent>
+        <TabsContent value="ranking" className="tab-page"><RecordRanking records={records}/></TabsContent>
+        <TabsContent value="match" forceMount hidden={activeTab !== 'match'} className="tab-page"><Match onRecord={handleRecord}/></TabsContent>
+      </Tabs>
+    </main>
+    <footer className="forest-footer page-shell"><div className="footer-brand"><Leaf size={15}/><span>一鹿相伴，慢慢记录。</span></div><p>记录保存在本机 · 记得为美好时光备份</p><span>MADE FOR YOUR OWN PACE</span></footer>
+  </div>;
 }
 
 export default App;
-

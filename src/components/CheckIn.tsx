@@ -1,27 +1,31 @@
-import { useState, useEffect } from 'react';
-import { localDay } from '@/lib/date';
+import { useState } from 'react';
+import { Check, Leaf } from 'lucide-react';
+import { shiftDay } from '@/lib/insights';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 
-export function CheckIn() {
-  const [days, setDays] = useState<string[]>(() => {
-    try { const value = JSON.parse(localStorage.getItem('deer-checkins') || '[]'); return Array.isArray(value) ? value.filter(x => typeof x === 'string') : []; } catch { return []; }
-  });
-  const [today, setToday] = useState(localDay());
-  useEffect(() => { const id = setInterval(() => setToday(localDay()), 1000); return () => clearInterval(id); }, []);
-  const cursor = new Date(today + 'T12:00:00');
-  if (!days.includes(today)) cursor.setDate(cursor.getDate() - 1);
+export function CheckIn({ days, today, onCheckIn }: { days: string[]; today: string; onCheckIn: (today: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const checked = days.includes(today);
+  let cursor = checked ? today : shiftDay(today, -1);
   let streak = 0;
-  while (days.includes(localDay(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }
-  function checkIn() {
-    const next = [...new Set([...days, today])];
-    try { localStorage.setItem('deer-checkins', JSON.stringify(next)); setDays(next); toast.success('今日打卡成功'); }
-    catch { toast.error('保存失败，请检查浏览器存储空间'); }
+  const dates = new Set(days);
+  while (dates.has(cursor)) { streak++; cursor = shiftDay(cursor, -1); }
+  async function checkIn() {
+    setBusy(true);
+    try { await onCheckIn(today); toast.success('今天的足迹已留下，收获 10 片成长叶'); }
+    catch { toast.error('打卡未保存，请检查本机存储后重试'); }
+    finally { setBusy(false); }
   }
-  return <section className="border rounded-xl p-5 space-y-3 bg-card">
-    <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">每日打卡</h2><p className="text-sm text-muted-foreground">连续 {streak} 天 · 累计 {new Set(days).size} 天</p></div>
-    <Button disabled={days.includes(today)} onClick={checkIn}>{days.includes(today) ? '今日已打卡 ✓' : '今日打卡'}</Button></div>
-    <p className="text-xs text-muted-foreground">打卡独立于计时，每天一次，以本地日期计算。</p>
-    <div className="flex gap-2 flex-wrap">{Array.from({length: 7}, (_, i) => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - 6 + i); const key = localDay(d); return <span key={key} className={`rounded px-2 py-1 text-xs ${days.includes(key) ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>{key.slice(5)} {days.includes(key) ? '✓' : '·'}</span>; })}</div>
+  return <section className="checkin-panel" aria-labelledby="checkin-title">
+    <div className="checkin-heading"><span className="eyebrow">DAILY LITTLE RITUAL</span><Leaf size={21}/></div>
+    <h2 id="checkin-title">今天，也来过了</h2><p className="checkin-copy">无论多久，愿你每天都有片刻属于自己。</p>
+    <div className="checkin-streak"><strong>{streak.toString().padStart(2, '0')}</strong><span>天连续相伴<small>累计打卡 {dates.size} 天</small></span></div>
+    <div className="checkin-week" aria-label="最近七天打卡">{Array.from({ length: 7 }, (_, index) => {
+      const date = shiftDay(today, index - 6);
+      return <div className={dates.has(date) ? 'checked' : ''} key={date}><span>{['日', '一', '二', '三', '四', '五', '六'][new Date(date + 'T12:00:00').getDay()]}</span><span className="checkin-dot" aria-label={`${date}${dates.has(date) ? '已打卡' : '未打卡'}`}>{dates.has(date) ? <Check size={14}/> : date.slice(8)}</span></div>;
+    })}</div>
+    <Button className="checkin-button" disabled={checked || busy} onClick={checkIn}>{checked ? <><Check size={16}/>今日足迹已留下</> : <><Leaf size={16}/>留下今日足迹</>}</Button>
+    <p className="checkin-footnote">打卡与计时独立 · 每天一次 · +10 成长叶</p>
   </section>;
 }
